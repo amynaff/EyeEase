@@ -147,6 +147,36 @@ def save_settings(data):
         pass
 
 
+class _RowNote:
+    """The muted line under an option switch.
+
+    One line, never two. The static description and the dynamic status say
+    the same kind of thing about the same switch, and stacking them reads as
+    the app repeating itself — "Blue channel off entirely, backlight held
+    steady" directly above "no blue, backlight steady". So the status takes
+    the line while there is one, and the description comes back when it
+    clears.
+
+    This exists as a wrapper rather than as logic at the call sites because
+    there are a dozen of those, spread across four switches, and every one
+    of them already says .configure(text=...). Keeping that signature means
+    none of them has to know the line is shared — including the ones that
+    clear it by passing an empty string, which is exactly when the
+    description should reappear.
+    """
+
+    def __init__(self, label, description):
+        self._label = label
+        self._description = description or ""
+        # Draw it immediately rather than letting the label be built with
+        # the description itself. Two places deciding what this line says is
+        # how it ends up blank on launch and correct only after a toggle.
+        self.configure()
+
+    def configure(self, text=""):
+        self._label.configure(text=text or self._description)
+
+
 class EyeEaseApp(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -803,25 +833,30 @@ class EyeEaseApp(ctk.CTk):
         )
         switch.pack(side="left")
 
-        # Populated only when something needs explaining — a switch that
-        # refuses to engage says why instead of silently flipping back.
-        note = ctk.CTkLabel(
-            top, text="", font=ctk.CTkFont(size=10), text_color=TEXT_MUTED
+        # One muted line under the switch, shared by the static description
+        # and the status note — see _RowNote for why they take turns rather
+        # than appearing together.
+        #
+        # The note used to sit to the right of the switch on this same row,
+        # which worked only while both texts stayed short. PANEL_WIDTH is
+        # fixed at 360 and only the window's *height* is fitted to its
+        # contents, so there was nowhere for a long pair to go: "Zero blue,
+        # zero flicker" and "no blue, backlight steady" ran straight into
+        # each other with no gap and the note was clipped at the edge. Below
+        # the switch there is a full panel width to use, and wraplength
+        # handles anything that still doesn't fit.
+        line = ctk.CTkLabel(
+            row,
+            text="",  # _RowNote fills this in — see its constructor
+            font=ctk.CTkFont(size=10),
+            text_color=TEXT_MUTED,
+            anchor="w",
+            justify="left",
+            wraplength=PANEL_WIDTH - 60,
         )
-        note.pack(side="right")
+        line.pack(fill="x", padx=(46, 0), pady=(2, 0))
 
-        if description:
-            # "PWM" is jargon. The switch says what it does; this says what
-            # that means.
-            ctk.CTkLabel(
-                row,
-                text=description,
-                font=ctk.CTkFont(size=10),
-                text_color=TEXT_MUTED,
-                anchor="w",
-            ).pack(fill="x", padx=(46, 0), pady=(2, 0))
-
-        return switch, note
+        return switch, _RowNote(line, description)
 
     def _toggle_login(self):
         turning_on = self.login_switch.get() == 1
