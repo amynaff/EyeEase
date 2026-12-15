@@ -906,7 +906,7 @@ class EyeEaseApp(ctk.CTk):
         self.login_note.configure(text="takes effect next login" if turning_on else "")
 
     def _build_power_button(self):
-        # Two pre-rendered marks rather than one recoloured on the fly: the
+        # Two pre-rendered marks rather than one recolored on the fly: the
         # iris is punched in the button's own color, so the "off" mark has
         # to be drawn against the off background to stay an eye and not a
         # blob. Both are held on self because CTkImage doesn't keep the

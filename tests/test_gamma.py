@@ -521,7 +521,7 @@ class TestKelvinToHex(unittest.TestCase):
     def test_neutral_full_brightness_is_pure_white(self):
         self.assertEqual(kelvin_to_hex(KELVIN_NEUTRAL, 1.0), "#ffffff")
 
-    def test_always_a_well_formed_colour(self):
+    def test_always_a_well_formed_color(self):
         for kelvin in SLIDER:
             for brightness in (0.15, 0.5, 1.0):
                 for zero_blue in (False, True):
