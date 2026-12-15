@@ -33,7 +33,7 @@ blue falls away fast while green falls slowly — which is exactly what the
 blackbody curve in `kelvin_to_rgb()` produces.
 
 ## Install
-The current release is **v0.2.3**. Grab `EyeEase-macOS.zip` from
+The current release is **v0.2.4**. Grab `EyeEase-macOS.zip` from
 [Releases](https://github.com/amynaff/EyeEase/releases), then:
 
 **macOS** — unzip it, drag `EyeEase.app` into `/Applications`, and launch it
@@ -194,6 +194,30 @@ A small panel appears with:
   tints, brightness still dims, and zero blue still wins — a lifted floor
   multiplied by a zero blue channel is still zero, so this can't put blue
   back.
+- **Red only** — takes green to zero as well as blue, leaving the red
+  channel at full. This is the one setting that leaves the blackbody curve
+  behind, and it exists because the warmth slider cannot get there: a real
+  blackbody never stops emitting green, so even pinned at 1200K the ramp is
+  still running green at about 34% of full. That leftover green is precisely
+  what makes the warmest setting read as amber. Take it out and the same
+  screen reads as red.
+
+  Which one to use is a genuine trade, not a ranking. Amber keeps enough
+  green for text to stay sharp and colors to stay distinguishable, so it
+  suits evening work. Red sends less short-wavelength light than amber can,
+  but with green gone there is a single channel carrying the whole picture:
+  color disappears and fine contrast suffers. It suits reading and winding
+  down rather than working.
+
+  Red supersedes zero blue — it is strictly the more extreme of the two — so
+  turning it on disables that switch along with the warmth slider and the
+  presets, all of which the ramp ignores in this mode.
+
+  What it is not: monochromatic red light. The red subpixel is a broad color
+  filter over the same white backlight, so it passes mostly long wavelengths
+  and nowhere near only them. Red mode sends much less short-wavelength
+  light than amber. It does not send none, and no software on any OS can
+  make it.
 - **The menu-bar icon shows the state** — amber while the app is easing the
   screen, blue while it isn't. Blue is the light that reaches you when
   nothing is filtering it, so the icon says what's happening to your screen
