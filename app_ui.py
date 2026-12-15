@@ -765,7 +765,7 @@ class EyeEaseApp(ctk.CTk):
             "Zero blue, zero flicker",
             self._toggle_zero_blue,
             first=True,
-            description="Blue channel off entirely, backlight held steady",
+            description="Removes the blue channel and holds the backlight steady",
         )
 
         if self._backlight_controllable:
@@ -1133,9 +1133,16 @@ class EyeEaseApp(ctk.CTk):
         A laptop whose backlight we can't drive still gets the color half,
         and that's worth having — but claiming "no flicker" there would be
         the exact lie the probe in gamma.py exists to prevent.
+
+        Nothing is returned when both halves worked. The row's description
+        already says what the mode does, so repeating it back as a status
+        told the user only what they could see from the switch position —
+        and put two near-identical sentences on the same line. Silence here
+        means it did what the description promised; the strings below exist
+        because that is the case worth interrupting for.
         """
         if holding:
-            return "no blue, backlight steady"
+            return ""
         if self.pwm_switch is None:
             return "no blue — backlight isn't ours to hold"
         return "no blue — can't hold this backlight"
@@ -1248,7 +1255,9 @@ class EyeEaseApp(ctk.CTk):
                 self.pwm_note.configure(text="can't hold this backlight")
                 turning_on = False
             else:
-                self.pwm_note.configure(text="backlight held steady")
+                # Worked as described — see _zero_blue_note on why that
+                # is reported by saying nothing.
+                self.pwm_note.configure(text="")
                 self._remember_backlight()
         else:
             self.gamma.disable_pwm_safe()
