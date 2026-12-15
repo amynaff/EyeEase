@@ -89,7 +89,7 @@ h1 {
   margin: 0 0 28px;
 }
 
-/* The two halves of the promise, each in the colour it refers to. */
+/* The two halves of the promise, each in the color it refers to. */
 h1 .lens { color: var(--lens); }
 h1 .blue  { color: var(--blue); }
 
@@ -224,7 +224,7 @@ h1 .blue  { color: var(--blue); }
 }
 
 /* A conic-gradient rather than an SVG or a canvas: the ring is 24 hours of
-   colour sliding into colour, which is precisely what a conic gradient is
+   color sliding into color, which is precisely what a conic gradient is
    for, and the browser interpolates the wedges for free. */
 .ring {
   aspect-ratio: 1;
@@ -276,7 +276,7 @@ h1 .blue  { color: var(--blue); }
   overflow: hidden;
   border: 1px solid #2a2a32;
   /* A light surface, because that's where a warm tint is actually visible.
-     Multiplying the lens colour over a near-black page would show almost
+     Multiplying the lens color over a near-black page would show almost
      nothing. */
   background: #f4f1ec;
   aspect-ratio: 16 / 10;
@@ -440,8 +440,18 @@ footer a:hover { color: var(--text); }
     </div>
 
     <p class="meta">
-      macOS 11+ &middot; Apple silicon &middot; Free &amp; open source &middot; v0.2.3 &middot;
+      macOS 11+ &middot; Apple silicon &middot; Free &amp; open source &middot; v0.2.4 &middot;
       <a href="#see">see it in action</a>
+    </p>
+
+    <!-- The app never checks for updates on its own, so anyone already running
+         an older copy will not find out from the app unless they ask it. This
+         line is the only thing that tells them, which is why it sits by the
+         download button and not in the footer. -->
+    <p class="meta">
+      <strong>Already have EyeEase?</strong> v0.2.4 adds a red-only mode.
+      Click the menu bar icon &rarr; <em>Check for updates</em>, or download
+      above and drag it over the old copy — your settings are kept.
     </p>
 
     <!-- Sits under the button rather than in a FAQ nobody scrolls to. The
@@ -552,14 +562,73 @@ footer a:hover { color: var(--text); }
 
     <div class="feature">
       <span class="num">03</span>
-      <h3>Never touches the network</h3>
+      <h3>Red only, when amber isn't enough</h3>
       <p>
-        No accounts, no analytics, no update pings — not a single network call
-        in the source, which you're welcome to go and check. Even the city list
-        is carried inside the app, so knowing where the sun is never means
-        telling anyone where you are.
+        Warmth follows the blackbody curve — the colour real things glow as
+        they heat — and a real blackbody never stops giving off green. So even
+        at its warmest the screen is still running about a third green, and
+        that leftover green is exactly what makes it read as amber rather than
+        red. One switch takes it to zero. It's the only setting that leaves the
+        curve behind, and it looks it.
       </p>
     </div>
+
+    <div class="feature">
+      <span class="num">04</span>
+      <h3>Never touches the network</h3>
+      <p>
+        No accounts, no analytics, nothing phoning home on a timer. The one
+        network call in the whole app is the one you ask for: <em>Check for
+        updates</em>, in the menu bar, which reads the latest version number
+        from GitHub and nothing else. You're welcome to go and check. Even the
+        city list is carried inside the app, so knowing where the sun is never
+        means telling anyone where you are.
+      </p>
+    </div>
+  </section>
+
+  <section class="features wrap" id="when">
+    <hr class="rule">
+
+    <div class="feature">
+      <span class="num">DAY</span>
+      <h3>Leave it alone</h3>
+      <p>
+        Nothing to set. EyeEase sits neutral while the sun is up and starts
+        warming on its own as the light goes, on the schedule your city
+        actually has.
+      </p>
+    </div>
+
+    <div class="feature">
+      <span class="num">EVE</span>
+      <h3>Amber — the one to work in</h3>
+      <p>
+        The warmth slider, or <em>Zero blue, zero flicker</em> if you want the
+        blue channel gone outright. Amber keeps enough green for text to stay
+        sharp and for colours to stay apart, so you can still write, read and
+        tell one thing from another. This is where most of an evening belongs.
+      </p>
+    </div>
+
+    <div class="feature">
+      <span class="num">LATE</span>
+      <h3>Red — for winding down, not working</h3>
+      <p>
+        <em>Red only</em> removes green as well as blue. That's less
+        short-wavelength light than amber manages, but with green gone there's
+        one channel left carrying the whole picture: colours disappear and fine
+        detail gets harder. Good for reading or sitting back in the last hour
+        before bed. Poor for editing a photo or picking through code.
+      </p>
+    </div>
+
+    <p class="caption sub">
+      Worth being straight about: a screen can't send pure red light. The red
+      subpixel is a broad filter over the same white backlight, so red mode
+      means much less light at the short end, not none. Brightness counts for
+      as much as colour, too — a bright red screen is not a restful one.
+    </p>
   </section>
 
   <section class="tip wrap" id="support">
@@ -570,7 +639,7 @@ footer a:hover { color: var(--text); }
         <h3 class="tiph">Free, and staying that way.</h3>
         <p class="tipnote">
           No license to buy, no pro tier, nothing to unlock — the whole thing
-          is on GitHub under the MIT licence. If it saved you a headache and
+          is on GitHub under the MIT license. If it saved you a headache and
           you'd like to send something back, here's where.
         </p>
 
@@ -623,7 +692,7 @@ function planckian(kelvin) {
   return [clamp(r), clamp(g), clamp(b)];
 }
 
-// Normalised against 6500K so the neutral end is a screen we haven't touched.
+// Normalized against 6500K so the neutral end is a screen we haven't touched.
 function kelvinToRGB(kelvin) {
   const [r, g, b] = planckian(kelvin);
   const [nr, ng, nb] = planckian(6500);
@@ -695,10 +764,10 @@ function draw() {
   for (let i = 0; i <= STEPS; i++) {
     const hours = (i / STEPS) * 24;
     const f = nightFraction(latitude, hours) * depth;
-    const colour = f <= 0.004
+    const color = f <= 0.004
       ? 'var(--surface-hi)'
       : css(KELVIN_MAX - f * (KELVIN_MAX - KELVIN_MIN));
-    stops.push(`${colour} ${(i / STEPS * 360).toFixed(1)}deg`);
+    stops.push(`${color} ${(i / STEPS * 360).toFixed(1)}deg`);
   }
   // from 0deg puts midnight at the top, matching the app.
   ring.style.background = `conic-gradient(from 0deg, ${stops.join(', ')})`;
