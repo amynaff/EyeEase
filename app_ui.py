@@ -113,6 +113,7 @@ def load_settings():
         "is_on": True,
         "zero_blue": False,
         "paper": False,
+        "red": False,
         # What zero-blue mode displaced, kept across restarts so switching
         # the mode off a week later still gives back the right warmth.
         "before_zero_blue": None,
@@ -253,6 +254,12 @@ class EyeEaseApp(ctk.CTk):
             self.zero_blue_switch.select()
             holding = self._enable_pwm_for_zero_blue()
             self.zero_blue_note.configure(text=self._zero_blue_note(holding))
+            self._sync_zero_blue_controls()
+        if self.settings["red"]:
+            # The switch is already selected by _build_options_card(); this
+            # is the part that has to follow it. Nothing to report: red
+            # touches only the gamma ramp, so unlike zero blue there is no
+            # half of it that can fail on a given machine.
             self._sync_zero_blue_controls()
         self._apply_current()
         self._start_ticking()
@@ -799,6 +806,21 @@ class EyeEaseApp(ctk.CTk):
         if self.settings["paper"]:
             self.paper_switch.select()
 
+        # Sits below zero blue because it is the same idea taken further: zero
+        # blue removes one channel, this removes two. The description says what
+        # it costs rather than what it promises — the honest pitch for red is a
+        # trade, and a switch that only advertises the upside invites people to
+        # leave it on while doing work it is bad for.
+        self.red_switch, self.red_note = self._add_option_row(
+            card,
+            "Red only",
+            self._toggle_red,
+            first=False,
+            description="Removes green as well — restful, but colors and detail go",
+        )
+        if self.settings["red"]:
+            self.red_switch.select()
+
         if startup.is_supported():
             self.login_switch, self.login_note = self._add_option_row(
                 card,
@@ -1159,6 +1181,29 @@ class EyeEaseApp(ctk.CTk):
         self.settings["paper"] = self.paper_switch.get() == 1
         self._apply_current()
 
+    def _toggle_red(self):
+        """Green off as well as blue.
+
+        Deliberately not wired into the zero-blue machinery, even though it
+        supersedes it. That switch has to remember a displaced warmth and a
+        displaced backlight lock so it can hand them back; this one displaces
+        nothing of its own, and borrowing that bookkeeping would mean two
+        switches writing the same "before" slot and the second one to be
+        turned off restoring the wrong thing.
+
+        What it does take over is the controls, same as zero blue: the ramp
+        ignores warmth and presets here, and leaving them live would let a
+        click look like it worked and change nothing on screen. Zero blue is
+        disabled too — not because it conflicts, but because it is already
+        included, and a switch that is on yet makes no difference is worse
+        than one you can't reach.
+        """
+        self.settings["red"] = self.red_switch.get() == 1
+        self._sync_zero_blue_controls()
+        self._cancel_animation()
+        self._apply_current()
+        self._queue_save()
+
     def _toggle_zero_blue(self):
         turning_on = self.zero_blue_switch.get() == 1
 
@@ -1204,10 +1249,19 @@ class EyeEaseApp(ctk.CTk):
         the ramp then overrides — the click would look like it worked and
         change nothing on screen.
         """
-        state = "disabled" if self.settings["zero_blue"] else "normal"
+        # Either mode takes the slider over: red is zero blue plus green, so
+        # anything the one ignores, the other ignores too.
+        overridden = self.settings["zero_blue"] or self.settings["red"]
+        state = "disabled" if overridden else "normal"
         self.warmth_slider.configure(state=state)
         for button in self.preset_buttons.values():
             button.configure(state=state)
+
+        # Red already contains zero blue, so offering it separately would be
+        # offering a switch that cannot change anything.
+        self.zero_blue_switch.configure(
+            state="disabled" if self.settings["red"] else "normal"
+        )
 
     def _remember_backlight(self):
         """Write the displaced level straight to disk, not via _queue_save().
@@ -1308,6 +1362,7 @@ class EyeEaseApp(ctk.CTk):
                 cur_b,
                 self.settings["zero_blue"],
                 self.settings["paper"],
+                self.settings["red"],
             )
 
             if n < TRANSITION_STEPS:
@@ -1335,6 +1390,22 @@ class EyeEaseApp(ctk.CTk):
             brightness = self.brightness_slider.get()
 
         kelvin = intensity_to_kelvin(intensity)
+        if self.settings["red"]:
+            # Checked before zero blue because it contains it. Naming the
+            # channels that are gone, rather than a Kelvin number, for the
+            # same reason that mode does — except here there are two of them,
+            # and no temperature on the scale corresponds to this at all.
+            self.warmth_readout.configure(
+                text="RED", text_color=kelvin_to_hex(KELVIN_MIN, red=True)
+            )
+            self.brightness_readout.configure(
+                text=f"{int(round(brightness * 100))}%"
+            )
+            self._update_ring_status()
+            self._queue_ring_redraw()
+            self._update_preset_highlight(kelvin, brightness)
+            return
+
         if self.settings["zero_blue"]:
             # A Kelvin number would undersell it: 1200K is a temperature the
             # slider can reach on its own, and the point of the mode is the
@@ -1443,6 +1514,7 @@ class EyeEaseApp(ctk.CTk):
                 brightness,
                 self.settings["zero_blue"],
                 self.settings["paper"],
+                self.settings["red"],
             )
         else:
             applied = self.gamma.reset()

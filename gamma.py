@@ -121,17 +121,24 @@ def kelvin_to_rgb(kelvin: float):
     return (r / nr, g / ng, b / nb)
 
 
-def kelvin_to_hex(kelvin: float, brightness: float = 1.0, zero_blue: bool = False) -> str:
+def kelvin_to_hex(
+    kelvin: float,
+    brightness: float = 1.0,
+    zero_blue: bool = False,
+    red: bool = False,
+) -> str:
     """The tint as a '#rrggbb' string, for showing a preview swatch in the UI.
 
     This is the color a white pixel ends up as, so the swatch shows the
     user what their screen is actually about to do.
     """
-    if zero_blue:
+    if zero_blue or red:
         kelvin = KELVIN_MIN
     r, g, b = kelvin_to_rgb(kelvin)
-    if zero_blue:
+    if zero_blue or red:
         b = 0.0
+    if red:
+        g = 0.0
     scale = max(0.15, min(1.0, brightness))
     return "#{:02x}{:02x}{:02x}".format(
         int(round(r * scale * 255)),
@@ -145,8 +152,30 @@ def build_ramp(
     brightness: float,
     zero_blue: bool = False,
     paper: bool = False,
+    red: bool = False,
 ):
     """Returns three lists of 256 ints (0-65535) for R, G, B.
+
+    red takes green to zero as well as blue, leaving the red channel alone.
+    It is the one setting here that leaves the blackbody curve behind
+    entirely, and it exists because the warmth slider cannot get there: a
+    real blackbody never stops emitting green, so even at KELVIN_MIN green
+    is still running at about a third of full. That remaining green is
+    precisely what makes the warmest setting read as amber. Take it out and
+    the same screen reads as red.
+
+    The difference is a real one and worth stating plainly, because the two
+    are good at different things:
+
+    * Amber keeps enough green for text to stay sharp and for colors to stay
+      distinguishable, so it suits evening work.
+    * Red removes more short-wavelength light than amber can, but with green
+      gone there is only one channel left carrying detail — color vanishes
+      and fine contrast suffers. It suits reading and winding down more than
+      it suits working.
+
+    Red implies zero_blue: it is strictly the more extreme of the two, so
+    turning it on cannot leave blue behind.
 
     paper raises the bottom of every channel to PAPER_BLACK_FLOOR, so the
     darkest pixel the screen can produce becomes dark gray. See that constant
@@ -173,15 +202,27 @@ def build_ramp(
     filters no matter what the GPU sends. Zero blue here means zero blue
     *output from the ramp*, which is the whole of what any software on any
     OS can control. Removing the rest is a job for the panel.
+
+    The same limit applies to red mode, and it is worth being honest about
+    because the obvious claim is tempting. Driving only the red subpixel is
+    not the same as a 660nm red lamp: that subpixel is a broad color filter
+    over the same white backlight, so it passes mostly long wavelengths but
+    it is nowhere near monochromatic. Red mode sends much less
+    short-wavelength light than amber does. It does not send none.
     """
-    if zero_blue:
+    if zero_blue or red:
         kelvin = KELVIN_MIN
     kelvin = max(KELVIN_MIN, min(KELVIN_MAX, kelvin))
     brightness = max(0.15, min(1.0, brightness))
 
     kr, kg, kb = kelvin_to_rgb(kelvin)
-    if zero_blue:
+    if zero_blue or red:
         kb = 0.0
+    if red:
+        # Explicit zero for the same reason zero_blue writes literal zeros:
+        # the promise is "no green", not "whatever the curve happens to
+        # leave", and no later rounding can put a count of green back.
+        kg = 0.0
 
     floor = PAPER_BLACK_FLOOR if paper else 0.0
 
@@ -222,6 +263,7 @@ class GammaController:
         brightness: float,
         zero_blue: bool = False,
         paper: bool = False,
+        red: bool = False,
     ) -> bool:
         """Push a ramp to the display. Returns False if the OS refused it.
 
@@ -230,11 +272,13 @@ class GammaController:
         was indistinguishable from a successful one, and the screen just
         never changed.
         """
-        red, green, blue = build_ramp(kelvin, brightness, zero_blue, paper)
+        ramp_r, ramp_g, ramp_b = build_ramp(
+            kelvin, brightness, zero_blue, paper, red
+        )
         if self.system == "Darwin":
-            return self._apply_macos(red, green, blue)
+            return self._apply_macos(ramp_r, ramp_g, ramp_b)
         if self.system == "Windows":
-            return self._apply_windows(red, green, blue)
+            return self._apply_windows(ramp_r, ramp_g, ramp_b)
         raise RuntimeError(f"Unsupported platform: {self.system}")
 
     def reset(self) -> bool:
@@ -245,7 +289,11 @@ class GammaController:
         "reset most of it".
         """
         return self.apply(
-            kelvin=KELVIN_NEUTRAL, brightness=1.0, zero_blue=False, paper=False
+            kelvin=KELVIN_NEUTRAL,
+            brightness=1.0,
+            zero_blue=False,
+            paper=False,
+            red=False,
         )
 
     # -- PWM-safe mode ---------------------------------------------------

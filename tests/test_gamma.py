@@ -345,6 +345,143 @@ class TestPaperMode(unittest.TestCase):
         self.assertGreater(red[0], 0)
 
 
+class TestRedMode(unittest.TestCase):
+    """Green to zero — the one setting that leaves the blackbody curve."""
+
+    TOP = RAMP_SIZE - 1
+
+    def test_off_by_default(self):
+        # What makes the rest of this file evidence about the normal path.
+        for kelvin in (KELVIN_MIN, 2700, KELVIN_NEUTRAL):
+            for brightness in (0.15, 0.5, 1.0):
+                self.assertEqual(
+                    build_ramp(kelvin, brightness),
+                    build_ramp(kelvin, brightness, red=False),
+                )
+
+    def test_green_is_every_entry_zero(self):
+        # Asserted on all 256 entries rather than a sample, for the same
+        # reason zero_blue is: it's a promise, not a tendency.
+        for kelvin in (KELVIN_MIN, 2700, KELVIN_NEUTRAL):
+            for brightness in (0.15, 0.5, 1.0):
+                _, green, _ = build_ramp(kelvin, brightness, red=True)
+                self.assertEqual(set(green), {0}, f"green survived at {kelvin}K")
+
+    def test_blue_is_zero_too(self):
+        # Red is strictly the more extreme of the two modes. If it ever left
+        # blue behind it would be a weaker setting than the switch above it.
+        _, _, blue = build_ramp(KELVIN_NEUTRAL, 1.0, red=True)
+        self.assertEqual(set(blue), {0}, "red mode left blue on")
+
+    def test_red_channel_is_untouched(self):
+        # The point of red mode is removing the other two, not dimming this
+        # one. If red came down as well it would just be a dark screen.
+        plain = build_ramp(KELVIN_MIN, 1.0)
+        reddened = build_ramp(KELVIN_MIN, 1.0, red=True)
+        self.assertEqual(plain[0], reddened[0])
+
+    def test_it_is_actually_different_from_the_warmest_amber(self):
+        # The reason this mode exists. A real blackbody never stops emitting
+        # green, so the slider bottoms out at roughly a third green — and
+        # that leftover green is what reads as amber rather than red. If this
+        # ever stopped being true, red mode would be a duplicate switch.
+        _, amber_green, _ = build_ramp(KELVIN_MIN, 1.0)
+        _, red_green, _ = build_ramp(KELVIN_MIN, 1.0, red=True)
+        self.assertGreater(
+            amber_green[self.TOP] / 65535, 0.25, "the warmest amber lost its green"
+        )
+        self.assertEqual(red_green[self.TOP], 0)
+
+    def test_red_supersedes_zero_blue(self):
+        # They aren't independent: red is zero_blue plus green. Asking for
+        # both must mean the same thing as asking for red.
+        self.assertEqual(
+            build_ramp(KELVIN_NEUTRAL, 1.0, zero_blue=True, red=True),
+            build_ramp(KELVIN_NEUTRAL, 1.0, red=True),
+        )
+
+    def test_temperature_is_pinned_regardless_of_what_was_asked_for(self):
+        pinned = build_ramp(KELVIN_MIN, 1.0, red=True)
+        for kelvin in (KELVIN_MIN, 2700, 4000, KELVIN_NEUTRAL, 99999):
+            self.assertEqual(
+                build_ramp(kelvin, 1.0, red=True), pinned, f"{kelvin}K leaked in"
+            )
+
+    def test_paper_mode_cannot_put_green_back(self):
+        # Paper lifts the floor of every channel before the multipliers, so a
+        # zero green multiplier still wins. Same interaction that protects
+        # the zero-blue promise, checked directly rather than reasoned about.
+        _, green, blue = build_ramp(KELVIN_NEUTRAL, 1.0, red=True, paper=True)
+        self.assertEqual(set(green), {0}, "paper leaked green past red mode")
+        self.assertEqual(set(blue), {0}, "paper leaked blue past red mode")
+
+    def test_green_and_blue_are_zeroed_defensively_not_by_the_curve(self):
+        # At KELVIN_MIN the blackbody curve already returns zero blue, and
+        # red mode pins to KELVIN_MIN — so deleting the explicit zeros leaves
+        # every other assertion here passing. The guards exist so the promise
+        # survives a change to the curve, the pinning, or the rounding, which
+        # means the only way to test them is to feed in a curve that does
+        # return green and blue, and require zeros anyway.
+        leaky = lambda kelvin: (1.0, 1.0, 1.0)  # noqa: E731
+        with mock.patch("gamma.kelvin_to_rgb", side_effect=leaky):
+            _, green, blue = build_ramp(KELVIN_MIN, 1.0, red=True)
+        self.assertEqual(set(green), {0}, "green survived a curve that returned green")
+        self.assertEqual(set(blue), {0}, "blue survived a curve that returned blue")
+
+    def test_that_leaky_curve_would_otherwise_show_up(self):
+        # Keeps the test above from going vacuous: the same patched curve has
+        # to produce green and blue when red mode is off.
+        leaky = lambda kelvin: (1.0, 1.0, 1.0)  # noqa: E731
+        with mock.patch("gamma.kelvin_to_rgb", side_effect=leaky):
+            _, green, blue = build_ramp(KELVIN_MIN, 1.0, red=False)
+        self.assertNotEqual(set(green), {0})
+        self.assertNotEqual(set(blue), {0})
+
+    def test_the_swatch_is_pure_red_even_off_the_slider(self):
+        # build_ramp clamps its temperature before use, so pinning is belt and
+        # braces there. kelvin_to_hex does not clamp — without the pin, a
+        # temperature past the top of the scale would dim the red channel and
+        # the preview swatch would quietly stop being red.
+        for kelvin in (KELVIN_MIN, 2700, KELVIN_NEUTRAL, 99999):
+            self.assertEqual(
+                kelvin_to_hex(kelvin, 1.0, red=True), "#ff0000", f"at {kelvin}K"
+            )
+
+    def test_still_monotonic_and_in_range(self):
+        for brightness in (0.15, 0.5, 1.0):
+            for name, channel in zip(
+                "rgb", build_ramp(KELVIN_NEUTRAL, brightness, red=True)
+            ):
+                self.assertGreaterEqual(min(channel), 0, f"{name} negative")
+                self.assertLessEqual(max(channel), 65535, f"{name} over 16 bits")
+                for i in range(1, RAMP_SIZE):
+                    self.assertGreaterEqual(
+                        channel[i], channel[i - 1], f"{name} dips at {i}"
+                    )
+
+    def test_brightness_still_dims_it(self):
+        full, half = build_ramp(KELVIN_MIN, 1.0, red=True), build_ramp(
+            KELVIN_MIN, 0.5, red=True
+        )
+        self.assertAlmostEqual(
+            half[0][self.TOP] / full[0][self.TOP], 0.5, places=3
+        )
+
+    def test_the_swatch_says_pure_red(self):
+        self.assertEqual(kelvin_to_hex(KELVIN_NEUTRAL, 1.0, red=True), "#ff0000")
+        # And agrees with the ramp it previews, like every other swatch.
+        channels = build_ramp(KELVIN_NEUTRAL, 1.0, red=True)
+        for index, name in enumerate("rgb"):
+            swatch = int(
+                kelvin_to_hex(KELVIN_NEUTRAL, 1.0, red=True)[
+                    1 + index * 2 : 3 + index * 2
+                ],
+                16,
+            )
+            from_ramp = round(channels[index][self.TOP] / 65535 * 255)
+            self.assertLessEqual(abs(swatch - from_ramp), 1, f"{name} disagrees")
+
+
 class TestReset(unittest.TestCase):
     """What "give the screen back" actually asks for.
 
@@ -369,6 +506,7 @@ class TestReset(unittest.TestCase):
         # later can't quietly make reset mean "reset most of it".
         self.assertIs(kwargs["zero_blue"], False)
         self.assertIs(kwargs["paper"], False)
+        self.assertIs(kwargs["red"], False)
 
     def test_the_ramp_reset_asks_for_is_the_identity(self):
         # The other half: that those arguments really do mean "untouched".
